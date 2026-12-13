@@ -15,7 +15,6 @@ Order requested by the supervisor: ECG first, then SCG, then both together. Stat
 
 - [x] Vite + React + TypeScript template, dependencies, npm scripts
 - [x] `vite.config.ts` (`base: '/ecg-scg-monitor/'`, strip `dist/samples/local/`), Vitest and Playwright config
-- [x] CLAUDE.md (root, `src/core`, `src/sources`, `src/plot`), skills, agents, hooks
 - [x] Docs: architecture, data formats, BLE protocol draft, open questions, roadmap
 - [x] `scripts/make-fixtures.mjs` + synthetic fixtures, `scripts/convert-xlsx.mjs`
 - [x] Local recordings in `public/samples/local/` (git-ignored, neutral names)
@@ -117,7 +116,6 @@ While paused, scroll back and zoom in the last 30 s; the source and the recordin
 ## M5 – BLE
 
 - [ ] Protocol agreed with Arsh (`docs/ble-protocol.md` v1)
-- [ ] `src/ble/CLAUDE.md`, skill `ble-protocol`, agent `ble-integration-reviewer`
 - [ ] Decoder + test encoder + packetized synthetic mode
 - [ ] `BleSource`: connect, notify, lost packets → NaN, reconnect, link-quality indicator
 - [ ] Recorder: a long gap (BLE dropout) skips whole NaN chunks instead of writing them sample by sample, with a

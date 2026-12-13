@@ -33,5 +33,3 @@ See `docs/data-formats.md`.
 - `docs/ble-protocol.md` – Bluetooth packet format (draft, to be agreed with the firmware)
 - `docs/questions-for-team.md` – open hardware/firmware questions
 - `docs/updates/` – weekly updates
-
-The app is developed with Claude Code: see `CLAUDE.md` and `.claude/`.

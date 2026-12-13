@@ -1,4 +1,4 @@
-// A scrolling uPlot chart for one channel, fed directly from a RingBuffer (rules: src/plot/CLAUDE.md).
+// A scrolling uPlot chart for one channel, fed directly from a RingBuffer.
 // No React here: React mounts it once, then the shared render loop calls draw() every frame.
 import uPlot from 'uplot'
 import 'uplot/dist/uPlot.min.css'

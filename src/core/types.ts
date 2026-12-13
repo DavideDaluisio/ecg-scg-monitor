@@ -1,5 +1,5 @@
 // Shared contracts. Everything else in the app depends on these types: change them rarely and deliberately
-// (see src/core/CLAUDE.md and docs/architecture.md).
+// (see docs/architecture.md).
 import type { SignalUnit } from './units.ts'
 
 export type ChannelId = 'ecg' | 'scg'

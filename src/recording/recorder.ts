@@ -1,5 +1,4 @@
 // Saves the raw samples and markers of a live session to IndexedDB, from Record to Stop recording.
-// Rules: src/recording/CLAUDE.md.
 import type { ChannelId, SampleBlock } from '../core/types.ts'
 import { ChannelChunker } from './chunker.ts'
 import { createSavedSession, saveChunk, saveSessionMeta, type MonitorDb } from './db.ts'

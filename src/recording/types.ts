@@ -1,4 +1,4 @@
-// What a saved session looks like in IndexedDB (rules: src/recording/CLAUDE.md, layout: docs/data-formats.md).
+// What a saved session looks like in IndexedDB (layout: docs/data-formats.md).
 import type { ChannelId } from '../core/types.ts'
 import type { SignalUnit } from '../core/units.ts'
 

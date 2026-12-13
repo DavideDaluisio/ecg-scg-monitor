@@ -1,5 +1,4 @@
 // Replays recorded signals (one track per channel) at real speed, looping by default.
-// Rules: src/sources/CLAUDE.md.
 import type {
   ChannelId,
   ChannelInfo,

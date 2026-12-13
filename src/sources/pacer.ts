@@ -1,4 +1,4 @@
-// Real-time pacing shared by the replay and synthetic sources (rules: src/sources/CLAUDE.md).
+// Real-time pacing shared by the replay and synthetic sources.
 // A source asks "how many seconds of signal should exist by now?" on every tick and emits floor(seconds × fs)
 // samples per channel. Using elapsed time, not a count of ticks, compensates timer drift.
 

@@ -1,6 +1,5 @@
 // Generates ECG + SCG in real time with a known heart rate and R→AO delay (model: syntheticSignals.ts).
 // Used to check that the two panels stay aligned, and as a demo when no recording is at hand.
-// Rules: src/sources/CLAUDE.md.
 import type {
   ChannelId,
   ChannelInfo,
