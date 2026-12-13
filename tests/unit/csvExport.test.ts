@@ -7,7 +7,7 @@ import type { Marker, SavedSession } from '../../src/recording/types.ts'
 const BOM = String.fromCharCode(0xfeff) // byte-order mark: Excel reads the file as UTF-8
 
 function channel(id: ChannelId, fs: number, first: number, values: number[]): ExportChannel {
-  return { id, fs, firstSampleIndex: first, samples: Float32Array.from(values) }
+  return { id, fs, firstSampleIndex: first, unit: 'V', samples: Float32Array.from(values) }
 }
 
 // The parts are built one at a time while they are read: read them all into one text.
@@ -208,6 +208,22 @@ describe('buildCsvExport', () => {
     expect(rows).toHaveLength(25_000)
     expect(rows[10_000]).toBe('10000,10.000000,10000,')
     expect(rows[24_999]).toBe('24999,24.999000,24999,')
+  })
+
+  it('names an accelerometer SCG column scg_m_s2 and keeps its values in m/s²', () => {
+    const shimmer = [
+      channel('ecg', 10, 0, [0.0012]),
+      { ...channel('scg', 10, 0, [9.81]), unit: 'm/s2' as const },
+    ]
+    const text = textOf(buildCsvExport(session(shimmer), shimmer)[0])
+    expect(text).toContain(
+      '#   scg_m_s2 = SCG in m/s² exactly as received (not filtered or resampled by the app) - empty cell = ' +
+        'missing sample',
+    )
+    expect(dataRows(buildCsvExport(session(shimmer), shimmer)[0])[0]).toBe(
+      '0,0.000000,0.0012,9.81,',
+    )
+    expect(text).toContain('sample_index,time_s,ecg_V,scg_m_s2,marker')
   })
 
   it('rejects a session without channels', () => {

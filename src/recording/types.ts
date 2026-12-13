@@ -1,5 +1,6 @@
 // What a saved session looks like in IndexedDB (rules: src/recording/CLAUDE.md, layout: docs/data-formats.md).
 import type { ChannelId } from '../core/types.ts'
+import type { SignalUnit } from '../core/units.ts'
 
 /** A label placed on one sample of the reference channel (highest fs, ECG if equal). */
 export interface Marker {
@@ -12,6 +13,8 @@ export interface Marker {
 export interface SavedChannel {
   id: ChannelId
   fs: number
+  // Unit of the samples. Missing in sessions saved before units existed: those are in volts.
+  unit?: SignalUnit
   firstSampleIndex: number // live session index of the first recorded sample (indices are never re-based)
   sampleCount: number // samples stored so far (updated with every chunk)
 }
@@ -42,5 +45,5 @@ export interface SampleChunk {
   sessionId: number
   channel: ChannelId
   firstSampleIndex: number
-  samples: Float32Array // volts, NaN = missing sample
+  samples: Float32Array // in the channel's unit (SavedChannel.unit), NaN = missing sample
 }

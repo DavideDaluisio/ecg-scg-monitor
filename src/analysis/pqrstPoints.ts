@@ -4,12 +4,12 @@
 // slope or noise, and the wave is left out (null). Better no symbol than a wrong one.
 
 /**
- * One detected wave (P, Q, R, S, T on the ECG, AO on the SCG): the exact sample and its raw value (volts), so the
- * plot can put a dot on the trace.
+ * One detected wave (P, Q, R, S, T on the ECG, AO on the SCG): the exact sample and its raw value (in the channel's
+ * unit: volts, or m/s² for an accelerometer SCG), so the plot can put a dot on the trace.
  */
 export interface WavePoint {
   sampleIndex: number
-  valueV: number
+  value: number
 }
 
 /** The waves of one heartbeat. R is always found; the others are null when they have no clear peak. */
@@ -53,7 +53,7 @@ export function findPqrst(
   if (r === null) return null
   const rIndex = r.sampleIndex
   const rLowerEnd = Math.min(samples[rSearchStart - firstIndex], samples[rSearchEnd - firstIndex])
-  const minProminence = MIN_PROMINENCE_OF_R * (r.valueV - rLowerEnd)
+  const minProminence = MIN_PROMINENCE_OF_R * (r.value - rLowerEnd)
 
   const qsSamples = Math.round(Q_S_SEARCH_S * fs)
   const pStart = rIndex - Math.round(Math.min(P_MAX_BEFORE_R_S, P_RR_FRACTION * rrS) * fs)
@@ -98,5 +98,5 @@ export function findExtreme(
       ? samples[best] - Math.max(samples[start], samples[end])
       : Math.min(samples[start], samples[end]) - samples[best]
   if (!(prominence > minProminence)) return null
-  return { sampleIndex: firstIndex + best, valueV: samples[best] }
+  return { sampleIndex: firstIndex + best, value: samples[best] }
 }

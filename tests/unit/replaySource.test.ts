@@ -13,21 +13,22 @@ const { fs, samples } = parseLvm(
 function makeReplay(loop = true): ReplaySource {
   return new ReplaySource({
     name: 'test',
-    tracks: [{ channel: 'ecg', fs, samples }],
+    tracks: [{ channel: 'ecg', fs, unit: 'V', samples }],
     loop,
     now: () => Date.now(),
   })
 }
 
 // ECG: the 2 s file at 3000 Hz. SCG: 0.5 s at 1000 Hz (500 samples), so the two tracks loop at different points.
+// The SCG is in m/s², like an accelerometer column of a Shimmer CSV.
 const scgSamples = Float32Array.from({ length: 500 }, (_, i) => i)
 
 function makeDualReplay(loop = true): ReplaySource {
   return new ReplaySource({
     name: 'dual',
     tracks: [
-      { channel: 'ecg', fs, samples },
-      { channel: 'scg', fs: 1000, samples: scgSamples },
+      { channel: 'ecg', fs, unit: 'V', samples },
+      { channel: 'scg', fs: 1000, unit: 'm/s2', samples: scgSamples },
     ],
     loop,
     now: () => Date.now(),
@@ -58,7 +59,7 @@ afterEach(() => {
 
 describe('ReplaySource', () => {
   it('declares its channel with the fs of the file', () => {
-    expect(makeReplay().channels).toEqual([{ id: 'ecg', fs: 3000 }])
+    expect(makeReplay().channels).toEqual([{ id: 'ecg', fs: 3000, unit: 'V' }])
   })
 
   it('emits real-time pacing: 10 s of time = 30,000 samples (±1 tick)', async () => {
@@ -227,8 +228,8 @@ describe('ReplaySource', () => {
         new ReplaySource({
           name: 'x',
           tracks: [
-            { channel: 'ecg', fs, samples },
-            { channel: 'ecg', fs, samples },
+            { channel: 'ecg', fs, unit: 'V', samples },
+            { channel: 'ecg', fs, unit: 'V', samples },
           ],
         }),
     ).toThrow('two tracks for the ECG channel')
@@ -236,10 +237,10 @@ describe('ReplaySource', () => {
 })
 
 describe('ReplaySource with two tracks (ECG + SCG)', () => {
-  it('declares both channels with their own fs', () => {
+  it('declares both channels with their own fs and unit', () => {
     expect(makeDualReplay().channels).toEqual([
-      { id: 'ecg', fs: 3000 },
-      { id: 'scg', fs: 1000 },
+      { id: 'ecg', fs: 3000, unit: 'V' },
+      { id: 'scg', fs: 1000, unit: 'm/s2' },
     ])
   })
 

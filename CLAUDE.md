@@ -37,7 +37,7 @@ Runs in Chrome (desktop and Android) because M5 needs Web Bluetooth. iPhone is n
 ## Folder map
 
 - `src/core/` – `SampleBlock`, `DataSource`, `RingBuffer`, time helpers. The contracts everything depends on.
-- `src/io/` – parsers (LVM, CSV, XLSX) and exports (Excel `.xlsx`, CSV).
+- `src/io/` – parsers (LVM, CSV, XLSX, Shimmer CSV of the open Zenodo VHD dataset) and exports (Excel `.xlsx`, CSV).
 - `src/sources/` – `ReplaySource`, `SyntheticSource`, later `BleSource`.
 - `src/plot/` – uPlot wrapper, min/max decimation, render loop.
 - `src/analysis/` – ECG P, Q, R, S, T and SCG AO detection for the plot (QRS detector, wave search), display only.
@@ -56,12 +56,15 @@ Some folders have their own `CLAUDE.md` with local rules. Read it before editing
 1. **Time is the sample index**, never `Date.now()`. Each channel has its own `fs` and its own index,
    `t = sampleIndex / fs`. Index 0 of every channel is the same instant, which keeps ECG and SCG aligned in seconds.
 2. **One `DataSource` interface** for every source. Switching from replay to BLE changes only the source.
-3. **`SampleBlock`** = `{ channel, seq, firstSampleIndex, fs, samples: Float32Array }`, one channel per block, volts.
+3. **`SampleBlock`** = `{ channel, seq, firstSampleIndex, fs, samples: Float32Array }`, one channel per block, in
+   the channel's unit (`ChannelInfo.unit`: volts, or m/s² for the accelerometer SCG of a Shimmer CSV).
 4. **Ring buffers** (`Float32Array`, 30 s per channel), preallocated, no allocations in the hot path.
 5. **Plot** with uPlot, min/max decimation per pixel, redrawn in one `requestAnimationFrame` loop,
    never through React state. Y axis autoscales on the visible window. Volts are converted to mV only for display.
+   Samples are recorded and exported in their own unit, never converted.
 6. **Raw is sacred.** Raw samples are recorded and exported. Missing samples are `NaN`, never skipped.
-7. **Pause freezes the display only.** Acquisition and recording keep running.
+7. **Pause freezes the display only.** Acquisition and recording keep running. The paused display can scroll back
+   and zoom in the last 30 s: it draws from a copy of the ring buffers taken at the pause (`src/state/review.ts`).
 
 Details: `docs/architecture.md` and `src/core/CLAUDE.md`.
 

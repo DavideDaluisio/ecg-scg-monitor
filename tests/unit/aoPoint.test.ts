@@ -34,8 +34,8 @@ describe('findAo', () => {
       expect(ao).not.toBeNull()
       expect(Math.abs(ao!.sampleIndex / fs - (rS + rToAoS))).toBeLessThanOrEqual(1 / fs)
       // The value is the raw sample at that index (the dot sits on the trace), and the AO peak is positive.
-      expect(ao!.valueV).toBe(samples[ao!.sampleIndex - firstIndex])
-      expect(ao!.valueV).toBeGreaterThan(0)
+      expect(ao!.value).toBe(samples[ao!.sampleIndex - firstIndex])
+      expect(ao!.value).toBeGreaterThan(0)
     },
   )
 

@@ -11,6 +11,7 @@
   --rec: #dc2626;
   --ok: #16a34a;
   --warn: #f59e0b;
+  --window-box: #0284c7; /* the box of the visible window on the overview strip (ReviewBar) */
   font-family:
     system-ui,
     -apple-system,
@@ -29,6 +30,7 @@
     --text: #e5e7eb;
     --muted: #9ca3af;
     --symbol: #cbd5e1;
+    --window-box: #38bdf8;
   }
 }
 
@@ -106,7 +108,7 @@ body {
   color: var(--rec);
 }
 
-/* 5 s | 10 s: two buttons joined together, the chosen one darker. */
+/* 2 s | 5 s | 10 s | 30 s: buttons joined together, the chosen one darker. */
 .segmented {
   display: inline-flex;
 }
@@ -534,6 +536,77 @@ td.row-actions {
 
 .row-actions > * + * {
   margin-left: 6px;
+}
+
+/* Drag the plot to move in time (src/plot/plotGestures.ts). pan-y: on a phone a vertical swipe still scrolls the
+   page, while a horizontal drag and a pinch go to the plot. */
+.plot-live .u-over {
+  cursor: grab;
+  touch-action: pan-y;
+}
+
+.plot-live .u-over.dragging {
+  cursor: grabbing;
+}
+
+/* The review bar under the plots: overview of the last 30 s, and the live / paused line. */
+.review-bar {
+  margin-top: 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+
+/* The overview strip (a canvas drawn by OverviewStrip). Dragging on it must not scroll the page on a phone. */
+.overview {
+  height: 48px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.overview canvas {
+  display: block;
+}
+
+.timeline-labels {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.review-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin: 6px 0 0;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.review-hint {
+  color: var(--muted);
+}
+
+/* Amber like the markers: the plots show the past, not the live signal. */
+.paused-chip {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.review-status .icon-button {
+  margin-left: auto;
 }
 
 .visually-hidden {

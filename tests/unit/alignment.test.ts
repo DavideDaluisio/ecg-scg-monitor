@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RingBuffer } from '../../src/core/ringBuffer.ts'
 import type { ChannelId } from '../../src/core/types.ts'
+import { UNITS } from '../../src/core/units.ts'
 import { computePlotPoints, plotPointCount, visibleWindowStart } from '../../src/plot/plotPoints.ts'
 import { SyntheticSource } from '../../src/sources/SyntheticSource.ts'
 
@@ -27,7 +28,17 @@ function plotPoints(
   const points = plotPointCount(window.length, buckets)
   const xs = new Float64Array(points)
   const ys = new Array<number | null>(points).fill(null)
-  const count = computePlotPoints(buffer, fs, windowStartS, window, buckets, xs, ys)
+  // The synthetic channels are in volts, shown in mV as in the app.
+  const count = computePlotPoints(
+    buffer,
+    fs,
+    windowStartS,
+    window,
+    buckets,
+    xs,
+    ys,
+    UNITS.V.displayScale,
+  )
   return { xs, ys, count }
 }
 

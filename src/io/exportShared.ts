@@ -3,6 +3,7 @@
 // empty cells, and the sample index is the live session's one (never re-based or resampled).
 import { sampleIndexToSeconds, secondsToSampleIndex } from '../core/time.ts'
 import type { ChannelId } from '../core/types.ts'
+import type { SignalUnit } from '../core/units.ts'
 import type { SavedSession } from '../recording/types.ts'
 
 /** The samples of one recorded channel, as loaded from IndexedDB. */
@@ -10,7 +11,8 @@ export interface ExportChannel {
   id: ChannelId
   fs: number
   firstSampleIndex: number
-  samples: Float32Array // volts, NaN = missing
+  unit: SignalUnit // the samples are written in this unit, exactly as recorded
+  samples: Float32Array // NaN = missing
 }
 
 /** Between the labels of several markers placed on the same sample. */

@@ -5,7 +5,8 @@ import type { ChannelId } from '../core/types.ts'
 export interface RecordingEntry {
   id: string // neutral id, e.g. "ecg_subject01"
   file: string // relative to public/samples/
-  // Spreadsheet letter of the signal in a multi-channel .lvm file (e.g. "D"), null for single-signal files.
+  // Spreadsheet letter of the signal in a multi-channel file (.lvm or Shimmer CSV, e.g. "D"), null for single-signal
+  // files.
   // Two entries (ECG and SCG) may point to the same file with different columns.
   column: string | null
   channel: ChannelId

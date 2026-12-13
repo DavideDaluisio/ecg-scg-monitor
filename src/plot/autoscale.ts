@@ -1,5 +1,6 @@
-// Y-axis autoscale on the visible window. It grows at once (a peak is never clipped) but shrinks slowly,
-// so the axis does not jump on every frame.
+// Y-axis autoscale on the visible window. Live, it grows at once (a peak is never clipped) but shrinks slowly, so the
+// axis does not jump on every frame. On a paused display the window moves only when the user scrolls or zooms, so the
+// axis fits the new window at once (snapYRange).
 
 export interface YRange {
   min: number // NaN until the first data arrives
@@ -27,4 +28,14 @@ export function updateYRange(range: YRange, dataMin: number, dataMax: number): v
 
   if (Number.isNaN(range.max) || targetMax > range.max) range.max = targetMax
   else range.max += (targetMax - range.max) * SHRINK_RATE
+}
+
+/** Sets `range` to the data min/max (+ padding) at once, without the slow shrink. NaN data leaves it as it is. */
+export function snapYRange(range: YRange, dataMin: number, dataMax: number): void {
+  if (Number.isNaN(dataMin) || Number.isNaN(dataMax)) return
+
+  const span = Math.max(dataMax - dataMin, MIN_SPAN)
+  const center = (dataMin + dataMax) / 2
+  range.min = center - span * (0.5 + PADDING)
+  range.max = center + span * (0.5 + PADDING)
 }

@@ -4,8 +4,9 @@ import uPlot from 'uplot'
 import 'uplot/dist/uPlot.min.css'
 import type { PqrstBeat, WavePoint } from '../analysis/pqrstPoints.ts'
 import type { RingBuffer } from '../core/ringBuffer.ts'
-import { updateYRange, type YRange } from './autoscale.ts'
-import { computePlotPoints, plotPointCount, VOLTS_TO_MILLIVOLTS } from './plotPoints.ts'
+import { UNITS, type SignalUnit } from '../core/units.ts'
+import { snapYRange, updateYRange, type YRange } from './autoscale.ts'
+import { computePlotPoints, plotPointCount, symbolsFit } from './plotPoints.ts'
 
 // Every LivePlot uses this key, so uPlot moves their cursors together: one vertical line crosses all panels
 // at the same time, which makes the delay between ECG and SCG features visible.
@@ -23,6 +24,7 @@ export interface LivePlotOptions {
   gridColor: string
   markerColor: string
   symbolColor: string // P, Q, R, S, T symbols (ECG panel) and AO symbols (SCG panel)
+  unit: SignalUnit // of the channel's samples: volts are shown in mV, m/s² as they are
 }
 
 /** A marker drawn as a vertical line on every panel, at the same instant (seconds on the shared X axis). */
@@ -36,6 +38,8 @@ export class LivePlot {
   private readonly resizeObserver: ResizeObserver
   private readonly readout: HTMLDivElement // time and value under the cursor
   private readoutText = ''
+  private readonly displayScale: number // sample value × displayScale = value on the Y axis
+  private readonly unitLabel: string // of the Y axis, e.g. "mV"
 
   // Marker lines, drawn by the uPlot draw hook. Style values are prepared once (no allocation per frame).
   private markers: readonly PlotMarker[] = []
@@ -69,7 +73,9 @@ export class LivePlot {
 
   private readonly yRange: YRange = { min: NaN, max: NaN }
   private readonly xRange = { min: 0, max: 0 }
-  private lastBuffer: RingBuffer | null = null
+  // Paused display: the window moves only when the user scrolls or zooms, so the Y axis fits it at once.
+  private reviewMode = false
+  private lastSessionNumber = -1
   private lastEndIndex = -1
   private lastWindowStartS = -1
   private lastMarkersVersion = -1
@@ -79,6 +85,8 @@ export class LivePlot {
     this.readout = document.createElement('div')
     this.readout.className = 'cursor-readout'
     this.readout.dataset.testid = 'cursor-readout'
+    this.displayScale = UNITS[options.unit].displayScale
+    this.unitLabel = UNITS[options.unit].displayLabel
     this.markerColor = options.markerColor
     this.markerDash = [4 * uPlot.pxRatio, 4 * uPlot.pxRatio]
     this.markerFont = `${11 * uPlot.pxRatio}px system-ui, sans-serif`
@@ -102,15 +110,17 @@ export class LivePlot {
         axes: [
           { ...axis, label: 'Time (s)' },
           // Fixed width, so the plot areas of all panels start at the same pixel and their X axes line up.
-          { ...axis, label: 'mV', size: 60 },
+          { ...axis, label: this.unitLabel, size: 60 },
         ],
         series: [{}, { stroke: options.color, width: 1, spanGaps: false, points: { show: false } }],
         legend: { show: false },
         cursor: {
           sync: { key: CURSOR_SYNC_KEY },
           y: false, // vertical line only
-          // No drag-to-zoom: draw() sets the X range every frame.
+          // No drag-to-zoom and no double-click reset of uPlot: draw() sets the X range every frame, and dragging,
+          // zooming and double-clicking are the app's own gestures (plotGestures.ts, wired in LivePlotView.tsx).
           drag: { x: false, y: false, setScale: false },
+          bind: { dblclick: () => null },
         },
         hooks: {
           setCursor: [(u) => this.updateReadout(u)],
@@ -129,13 +139,21 @@ export class LivePlot {
     this.resizeObserver.observe(container)
   }
 
+  /** The plot area (uPlot's overlay over the trace), where the drag, zoom and double-click gestures are listened. */
+  get plotArea(): HTMLElement {
+    return this.plot.over
+  }
+
   /**
    * Shows the samples of `buffer` in [windowStartS, windowStartS + windowSeconds], and the markers, the P, Q, R, S, T
    * symbols of `beats` and the AO symbols of `aoPoints` in that window. Every panel gets the same window, so their
    * X axes are identical. Cheap when nothing changed since the last call. `beats` and `aoPoints` change only when
    * new samples arrive, which also moves the window or this buffer's end, so the check below also covers them.
+   * On a paused display `buffer`, `beats` and `aoPoints` are the copies made at the pause (src/state/review.ts):
+   * they never change, so the frame changes only when the window moves.
    */
   draw(
+    sessionNumber: number, // changes when a new session starts (getSessionNumber in src/state/session.ts)
     buffer: RingBuffer,
     fs: number,
     windowStartS: number,
@@ -149,9 +167,11 @@ export class LivePlot {
     // Plot area width in CSS pixels (bbox is in canvas pixels): one min/max bucket per pixel.
     const buckets = Math.max(1, Math.round(this.plot.bbox.width / uPlot.pxRatio))
 
-    if (buffer !== this.lastBuffer) {
+    // Not `buffer !== lastBuffer`: the copy made at a pause is another buffer of the same session, and pausing must
+    // not change the frame on screen.
+    if (sessionNumber !== this.lastSessionNumber) {
       // New session: start the Y autoscale from scratch.
-      this.lastBuffer = buffer
+      this.lastSessionNumber = sessionNumber
       this.yRange.min = NaN
       this.yRange.max = NaN
       this.lastEndIndex = -1
@@ -185,6 +205,7 @@ export class LivePlot {
       buckets,
       this.xs,
       this.ys,
+      this.displayScale,
     )
 
     let dataMin = NaN
@@ -195,7 +216,8 @@ export class LivePlot {
       if (!(y >= dataMin)) dataMin = y // also true when dataMin is still NaN
       if (!(y <= dataMax)) dataMax = y
     }
-    updateYRange(this.yRange, dataMin, dataMax)
+    if (this.reviewMode) snapYRange(this.yRange, dataMin, dataMax)
+    else updateYRange(this.yRange, dataMin, dataMax)
 
     this.xRange.min = windowStartS
     this.xRange.max = windowStartS + windowSeconds
@@ -215,6 +237,11 @@ export class LivePlot {
     this.symbolsVisible = visible
     // Same data and paths: only the draw hooks run again. Not when there is no symbol: nothing would change.
     if (this.beats.length > 0 || this.aoPoints.length > 0) this.plot.redraw(false)
+  }
+
+  /** Paused display (true) or live (false): only changes how the Y axis follows the window (see autoscale.ts). */
+  setReviewMode(on: boolean): void {
+    this.reviewMode = on
   }
 
   destroy(): void {
@@ -271,6 +298,7 @@ export class LivePlot {
     if (!this.symbolsVisible || this.beats.length === 0) return
     const xMin = u.scales.x.min ?? 0
     const xMax = u.scales.x.max ?? 0
+    if (!symbolsFit(u.bbox.width / uPlot.pxRatio, xMax - xMin)) return // too zoomed out: letters would pile up
     this.startSymbols(u)
     for (let i = this.beats.length - 1; i >= 0; i--) {
       const beat = this.beats[i]
@@ -292,6 +320,7 @@ export class LivePlot {
     if (!this.symbolsVisible || this.aoPoints.length === 0) return
     const xMin = u.scales.x.min ?? 0
     const xMax = u.scales.x.max ?? 0
+    if (!symbolsFit(u.bbox.width / uPlot.pxRatio, xMax - xMin)) return // too zoomed out: letters would pile up
     this.startSymbols(u)
     for (let i = this.aoPoints.length - 1; i >= 0; i--) {
       const point = this.aoPoints[i]
@@ -330,7 +359,7 @@ export class LivePlot {
     const ctx = u.ctx
     // Whole pixels, like the marker lines: sharper letters, and no fractional number boxed by each canvas call.
     const x = Math.round(u.valToPos(point.sampleIndex / this.symbolsFs, 'x', true))
-    const y = Math.round(u.valToPos(point.valueV * VOLTS_TO_MILLIVOLTS, 'y', true))
+    const y = Math.round(u.valToPos(point.value * this.displayScale, 'y', true))
     ctx.beginPath()
     ctx.arc(x, y, this.symbolRadius, 0, 2 * Math.PI)
     ctx.fill()
@@ -369,7 +398,7 @@ export class LivePlot {
       const t = u.data[0][index]
       const value = u.data[1][index]
       text = `t = ${t.toFixed(4)} s`
-      if (value !== null && value !== undefined) text += ` · ${value.toFixed(3)} mV`
+      if (value !== null && value !== undefined) text += ` · ${value.toFixed(3)} ${this.unitLabel}`
     }
     // Touch the DOM only when the text changes.
     if (text !== this.readoutText) {

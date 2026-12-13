@@ -38,7 +38,7 @@ export function parseCsv(text: string): ParsedSignal {
     samples[n++] = Number(cells[1])
   }
 
-  return { fs: sampleRateFromTimes(count, firstTime, lastTime), samples }
+  return { fs: sampleRateFromTimes(count, firstTime, lastTime), unit: 'V', samples }
 }
 
 // Number('') is 0, so empty cells must be rejected explicitly.

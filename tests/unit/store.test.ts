@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { ChannelId } from '../../src/core/types.ts'
 import type { RecordingEntry } from '../../src/io/manifest.ts'
-import type { LvmColumn } from '../../src/io/lvm.ts'
+import type { SignalColumn } from '../../src/io/parsedSignal.ts'
 import {
   areReplayInputsSimultaneous,
   DISK_FILE,
@@ -83,7 +83,7 @@ describe('getReplayInputs', () => {
 })
 
 describe('store: column of a multi-channel disk file', () => {
-  const columns: LvmColumn[] = [
+  const columns: SignalColumn[] = [
     { letter: 'B', name: 'Voltage_0', index: 1 },
     { letter: 'D', name: 'Voltage_1 (Filtered)', index: 3 },
   ]

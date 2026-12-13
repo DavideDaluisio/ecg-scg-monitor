@@ -14,8 +14,8 @@ describe('referenceChannel', () => {
   it('is the channel with the highest fs', () => {
     expect(
       referenceChannel([
-        { id: 'ecg', fs: 500 },
-        { id: 'scg', fs: 3000 },
+        { id: 'ecg', fs: 500, unit: 'V' },
+        { id: 'scg', fs: 3000, unit: 'V' },
       ]),
     ).toBe('scg')
   })
@@ -23,14 +23,14 @@ describe('referenceChannel', () => {
   it('is ECG when the fs are equal, whatever the order', () => {
     expect(
       referenceChannel([
-        { id: 'scg', fs: 3000 },
-        { id: 'ecg', fs: 3000 },
+        { id: 'scg', fs: 3000, unit: 'V' },
+        { id: 'ecg', fs: 3000, unit: 'V' },
       ]),
     ).toBe('ecg')
   })
 
   it('is the only channel of a one-channel session, null without channels', () => {
-    expect(referenceChannel([{ id: 'scg', fs: 3000 }])).toBe('scg')
+    expect(referenceChannel([{ id: 'scg', fs: 3000, unit: 'V' }])).toBe('scg')
     expect(referenceChannel([])).toBeNull()
   })
 })

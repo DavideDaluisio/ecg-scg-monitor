@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { updateYRange, type YRange } from '../../src/plot/autoscale.ts'
+import { snapYRange, updateYRange, type YRange } from '../../src/plot/autoscale.ts'
 
 function emptyRange(): YRange {
   return { min: NaN, max: NaN }
@@ -43,5 +43,23 @@ describe('updateYRange', () => {
     updateYRange(range, 1600, 1600) // flat DC offset, in mV
     expect(range.max - range.min).toBeGreaterThan(0.1)
     expect((range.max + range.min) / 2).toBeCloseTo(1600, 9)
+  })
+})
+
+describe('snapYRange', () => {
+  it('fits a smaller range at once (no slow shrink)', () => {
+    const range = emptyRange()
+    updateYRange(range, 0, 20)
+    snapYRange(range, 0, 10)
+    expect(range.min).toBeCloseTo(-1, 9)
+    expect(range.max).toBeCloseTo(11, 9)
+  })
+
+  it('leaves the range as it is when there is no data, and keeps the minimum span', () => {
+    const range = { min: -1, max: 11 }
+    snapYRange(range, NaN, NaN)
+    expect(range).toEqual({ min: -1, max: 11 })
+    snapYRange(range, 5, 5)
+    expect(range.max - range.min).toBeGreaterThan(0.1)
   })
 })

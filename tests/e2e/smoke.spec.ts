@@ -196,6 +196,54 @@ test('opens a 4-channel LVM file from disk: ECG from column B, SCG from column D
   expect(errors).toEqual([])
 })
 
+// A Shimmer CSV of the open Zenodo VHD dataset (synthetic fixture with the same layout): ECG leads in mV (shown in
+// mV, stored in volts), accelerometer in m/s² (shown and stored in m/s²), 256 Hz, 2 lost samples.
+test('opens a Shimmer CSV from disk: ECG lead in mV, accelerometer SCG in m/s²', async ({
+  page,
+}) => {
+  const errors = watchErrors(page)
+  const file = fileURLToPath(new URL('../fixtures/ecg_scg_synthetic_shimmer.csv', import.meta.url))
+
+  await page.goto('./')
+  await openSourcePanel(page)
+  await page.getByLabel('Open ECG file…').setInputFiles(file)
+  await page.getByLabel('Open SCG file…').setInputFiles(file)
+  // Each channel lists only the columns it can show.
+  await expect(page.getByRole('combobox', { name: 'ECG column' }).locator('option')).toHaveText([
+    'Choose…',
+    'G · ECG LA-RA',
+    'H · ECG LL-LA',
+    'I · ECG LL-RA',
+  ])
+  await expect(page.getByRole('combobox', { name: 'SCG column' }).locator('option')).toHaveText([
+    'Choose…',
+    'B · Accel X',
+    'C · Accel Y',
+    'D · Accel Z',
+  ])
+  await page.getByRole('combobox', { name: 'ECG column' }).selectOption('G')
+  await page.getByRole('combobox', { name: 'SCG column' }).selectOption('D')
+
+  await page.getByRole('button', { name: 'Start' }).click()
+  await expect(page.getByTestId('status-badge')).toHaveText('running')
+  await expectSourceInfo(
+    page,
+    'ecg_scg_synthetic_shimmer.csv column G · 256 Hz · 1,024 samples (4.0 s) · 2 missing (gaps)',
+  )
+  await expect(page.getByRole('heading', { name: 'ECG (mV)' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'SCG (m/s²)' })).toBeVisible()
+  await expect(page.getByTestId('not-simultaneous')).toHaveCount(0)
+
+  // The cursor readout of each panel shows its unit.
+  await page.getByTestId('plot-scg').hover()
+  await expect(page.getByTestId('plot-scg').getByTestId('cursor-readout')).toHaveText(/ m\/s²$/)
+  await page.getByTestId('plot-ecg').hover()
+  await expect(page.getByTestId('plot-ecg').getByTestId('cursor-readout')).toHaveText(/ mV$/)
+
+  await page.getByRole('button', { name: 'Stop' }).click()
+  expect(errors).toEqual([])
+})
+
 // M3: synthetic ECG + SCG with a chosen delay; Pause freezes both panels; the cursor crosses both panels.
 test('synthetic ECG + SCG: synchronized pause and cursor', async ({ page }) => {
   const errors = watchErrors(page)
@@ -234,6 +282,74 @@ test('synthetic ECG + SCG: synchronized pause and cursor', async ({ page }) => {
   const ecgTime = await readCursorTime(page, 'ecg')
   const scgTime = await readCursorTime(page, 'scg')
   expect(Math.abs(ecgTime - scgTime)).toBeLessThan(0.02)
+
+  await page.getByRole('button', { name: 'Resume' }).click()
+  await page.getByRole('button', { name: 'Stop' }).click()
+  await expect(page.getByTestId('status-badge')).toHaveText('idle')
+  expect(errors).toEqual([])
+})
+
+// Paused review on the plots themselves: dragging a plot pauses the display and moves back in time (on the copy of
+// the last 30 s taken at the pause), the wheel zooms around the mouse, a double-click goes back to live.
+test('plot gestures: drag back in time, wheel zoom, double-click for live', async ({ page }) => {
+  const errors = watchErrors(page)
+
+  await page.goto('./')
+  await openSourcePanel(page)
+  await page.getByRole('combobox', { name: 'Source' }).selectOption('synthetic')
+  await page.getByRole('button', { name: 'Start' }).click()
+  await expect(page.getByTestId('status-badge')).toHaveText('running')
+  const status = page.getByTestId('review-status')
+
+  // A 2 s window over ~4 s of signal leaves 2 s to look back into.
+  await page.getByRole('button', { name: '2 s', exact: true }).click()
+  await expect(status).toContainText('Live · last 2 s')
+  await page.waitForTimeout(4000)
+
+  const ecgCanvas = page.getByTestId('plot-ecg').locator('canvas')
+  const plotArea = page.getByTestId('plot-ecg').locator('.u-over')
+  const box = (await plotArea.boundingBox())!
+  const y = box.y + box.height / 2
+
+  // A click without moving does not pause.
+  await page.mouse.click(box.x + box.width / 2, y)
+  await expect(status).toContainText('Live')
+
+  // Drag the ECG plot to the right by half its width: paused, half a window (1 s) further back.
+  await page.mouse.move(box.x + box.width * 0.3, y)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width * 0.55, y, { steps: 5 })
+  await page.mouse.move(box.x + box.width * 0.8, y, { steps: 5 })
+  await page.mouse.up()
+  await expect(status).toContainText('Paused')
+  await expect(status).toContainText('1.0 s before the pause')
+  await expect(page.getByTestId('status-badge')).toHaveText('running') // acquisition goes on
+  await page.waitForTimeout(100)
+  const dragged = await ecgCanvas.screenshot()
+  await page.waitForTimeout(300)
+  expect((await ecgCanvas.screenshot()).equals(dragged)).toBe(true) // frozen
+
+  // Wheel up in the middle of the plot: one level in (2 s → 1 s), keeping the instant under the mouse in place.
+  await page.mouse.move(box.x + box.width / 2, y)
+  await page.mouse.wheel(0, -100)
+  await expect(status).toContainText('1.5 s before the pause')
+  await page.waitForTimeout(100)
+  expect((await ecgCanvas.screenshot()).equals(dragged)).toBe(false)
+
+  // Double-click: back to live, and the trace scrolls again.
+  await plotArea.dblclick()
+  await expect(status).toContainText('Live · last 1 s')
+  const live = await ecgCanvas.screenshot()
+  await page.waitForTimeout(300)
+  expect((await ecgCanvas.screenshot()).equals(live)).toBe(false)
+
+  // Live, the wheel zooms and the display stays live.
+  await page.mouse.wheel(0, 100)
+  await expect(status).toContainText('Live · last 2 s')
+
+  // A click on the overview pauses the display there.
+  await page.getByTestId('overview').click({ position: { x: 10, y: 10 } })
+  await expect(status).toContainText('Paused')
 
   await page.getByRole('button', { name: 'Resume' }).click()
   await page.getByRole('button', { name: 'Stop' }).click()

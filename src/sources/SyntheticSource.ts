@@ -82,7 +82,8 @@ export class SyntheticSource implements DataSource {
         seq: 0,
       },
     ]
-    this.channels = this.signals.map((signal) => ({ id: signal.id, fs: signal.fs }))
+    // The synthetic shapes are in volts, like the lab files.
+    this.channels = this.signals.map((signal) => ({ id: signal.id, fs: signal.fs, unit: 'V' }))
     this.pacer = new Pacer(options.now ?? (() => performance.now()))
   }
 

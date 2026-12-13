@@ -97,6 +97,7 @@ async function recordSynthetic(ecgFs: number, scgFs: number, skipS: number, reco
       id: c.id,
       fs: c.fs,
       firstSampleIndex: c.firstSampleIndex,
+      unit: c.unit ?? 'V',
       samples: await loadChannelSamples(db, session.id, c),
     })),
   )

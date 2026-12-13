@@ -7,13 +7,15 @@ import type {
   SampleBlock,
   SourceStatus,
 } from '../core/types.ts'
+import type { SignalUnit } from '../core/units.ts'
 import { Pacer } from './pacer.ts'
 
 /** One recording played on one channel. */
 export interface ReplayTrack {
   channel: ChannelId
   fs: number
-  samples: Float32Array // volts, the whole file
+  unit: SignalUnit
+  samples: Float32Array // the whole file, in `unit`
 }
 
 export interface ReplayOptions {
@@ -58,7 +60,11 @@ export class ReplaySource implements DataSource {
     this.tracks = options.tracks.map((track) => ({ ...track, emitted: 0, seq: 0 }))
     this.loop = options.loop ?? true
     this.pacer = new Pacer(options.now ?? (() => performance.now()))
-    this.channels = options.tracks.map((track) => ({ id: track.channel, fs: track.fs }))
+    this.channels = options.tracks.map((track) => ({
+      id: track.channel,
+      fs: track.fs,
+      unit: track.unit,
+    }))
   }
 
   async start(): Promise<void> {

@@ -40,6 +40,11 @@ describe('parseManifest', () => {
     expect(parseManifest({ recordings: [entry] }, true)[0].column).toBe('D')
   })
 
+  it('reads the column letter of a Shimmer CSV (Zenodo dataset)', () => {
+    const entry = { ...validEntry, file: 'local/zenodo_vhd/CP-01-Raw.csv', column: 'G' }
+    expect(parseManifest({ recordings: [entry] }, true)[0].column).toBe('G')
+  })
+
   it('skips an entry whose column is not uppercase letters', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     for (const column of ['d', '4', 'B2', '', 3]) {

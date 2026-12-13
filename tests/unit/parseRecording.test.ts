@@ -25,9 +25,11 @@ describe('parseRecording', () => {
     expect(scg.samples[0]).toBe(0)
   })
 
-  it('refuses a column for .csv and .xlsx files (they hold one signal)', async () => {
+  it('refuses a column for simple .csv and .xlsx files (they hold one signal)', async () => {
     const data = fixtureBytes('scg_synthetic.csv')
-    await expect(parseRecording('scg.csv', data, 'B')).rejects.toThrow(/only in \.lvm files/)
+    await expect(parseRecording('scg.csv', data, 'B')).rejects.toThrow(
+      /only in multi-channel files/,
+    )
   })
 
   it('reads .csv files with the CSV parser, whatever the case of the extension', async () => {

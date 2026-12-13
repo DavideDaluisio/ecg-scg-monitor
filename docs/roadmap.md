@@ -85,6 +85,35 @@ Display only, and only when the session's ECG and SCG are simultaneous (the AO i
 - [x] Checked on the local simultaneous recording `ecg_scg_subject02` (AO ≈ 125 ms after R on ≈ 90 % of the beats)
 - [ ] Q11: confirm that AO is a positive peak on the patch's SCG axis
 
+## Extra – Open Zenodo VHD dataset (requested)
+
+Shimmer CSVs of Yang et al. 2021 (https://zenodo.org/records/5279448), opened from disk. Format: `docs/data-formats.md`.
+
+- [x] `src/io/shimmerCsv.ts`: 3 layouts, ECG leads mV → V, accelerometer kept in m/s², fs over the whole file, lost
+      samples → NaN, Excel-rounded time column (UP-24…30) refused with a clear message (+ tests, synthetic fixture)
+- [x] One unit per channel (`ChannelInfo.unit`: V or m/s²) through plot, recorder and exports (`scg_m_s2`)
+- [x] Column picker for Shimmer CSVs (ECG leads for the ECG, accelerometer axes for the SCG)
+- [x] QRS detector bridges NaN gaps up to 0.1 s (display only), so beats around the frequent short gaps stay marked
+- [x] Checked in the running app on CP-01 and UP-01 (local copies in `public/samples/local/zenodo_vhd/`): real-time
+      pacing, PQRST and AO symbols, m/s² axis, UP-24 error message, export checked with `scripts/check_export.py`;
+      e2e test on the synthetic Shimmer fixture
+
+## Extra – Paused review (requested)
+
+While paused, scroll back and zoom in the last 30 s; the source and the recording keep running.
+
+- [x] Copy of the ring buffers, beats and AO points at the pause (`src/state/review.ts`, `RingBuffer.copy()`): the
+      paused samples are not overwritten while the source runs on
+- [x] Gestures on the plots (`src/plot/plotGestures.ts`): drag to move in time (pauses a live display), wheel or
+      pinch to zoom around the mouse, double-click for live; horizontal trackpad swipe; touch with `pan-y`
+- [x] Zoom levels 0.5 … 30 s (`ZOOM_LEVELS_S`), shortcuts 2 / 5 / 10 / 30 s in the top bar; Y snaps in review
+- [x] `ReviewBar` under the plots: overview of the last 30 s (markers, box on the visible window) and the Live / Paused
+      line with "Back to live"; a click on the overview pauses there
+- [x] Symbols only with ≥ 60 px per second of signal (`symbolsFit`), so they do not pile up at 30 s or on a phone
+- [x] Faster `RingBuffer.copyRange` (no `%` per sample) and an off-screen cache of the overview trace (perf-auditor)
+- [x] Unit tests (`reviewWindow` incl. zoom and drag math, `review`, `RingBuffer.copy` / `copyRange`, `snapYRange`,
+      `symbolsFit`) + e2e (drag, wheel zoom, double-click, overview click); touch drag and pinch checked at 390 × 844
+
 ## M5 – BLE
 
 - [ ] Protocol agreed with Arsh (`docs/ble-protocol.md` v1)

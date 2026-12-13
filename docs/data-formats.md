@@ -69,11 +69,13 @@ Both are 3000 Hz, 30,000 samples (10 s = exactly 12 beats at 72 bpm, so they loo
 ## Choosing the parser and the channel
 
 `src/io/parseRecording.ts` picks the parser from the file extension (`.lvm`, `.csv`, `.xlsx`, any case); other
-extensions fail with a clear message. The channel never comes from the file: manifest entries have `channel`, and
+extensions fail with a clear message. A `.csv` whose header has a units row (a Shimmer CSV, see below) goes to
+`src/io/shimmerCsv.ts`, any other `.csv` to `src/io/csv.ts`. The channel never comes from the file: manifest entries have `channel`, and
 files opened from disk get it from the button the user pressed ("Open ECG file…" / "Open SCG file…").
 
-For a multi-channel `.lvm` opened from disk, the app reads only its header (first 64 kB) and shows an
-"ECG column" / "SCG column" select (`B · Voltage_0`, `D · Voltage_1 (Filtered)`, …). There is **no default**:
+For a multi-channel `.lvm` or a Shimmer CSV opened from disk, the app reads only its header (first 64 kB) and shows
+an "ECG column" / "SCG column" select (`B · Voltage_0`, `D · Voltage_1 (Filtered)`, …; for a Shimmer CSV the ECG
+select lists only the ECG leads and the SCG select only the accelerometer axes). There is **no default**:
 Start without a choice fails with the list of columns. Opening the same file for both channels with two different
 columns counts as simultaneous (same name, size and modification time), so no "not simultaneous" note.
 
@@ -119,6 +121,56 @@ fs = round((n − 1) / (t_last − t_first)). Parser: `src/io/csv.ts`.
 - Every data row must have exactly 2 numbers, otherwise the parser fails and names the line. This rejects `;`
   separators, `,` decimal separators and multi-column files instead of misreading them.
 
+## Shimmer CSV (input, open Zenodo VHD dataset)
+
+The open dataset of Yang et al. 2021 ("An Open-Access Database for the Evaluation of Cardio-Mechanical Signals From
+Patients With Valvular Heart Diseases", Front. Physiol. 12:750221, CC BY 4.0, de-identified) holds ECG, SCG and GCG
+of 100 patients recorded with a **Shimmer3 ECG** patch on the sternum. Download `Raw_Recordings.zip` (566 MB, one
+CSV per patient, 14–64 MB each) from https://zenodo.org/records/5279448, unzip, and open a `<ID>-Raw.csv` with
+**Open ECG file…** (column G, `ECG LA-RA`) and **Open SCG file…** (column D, `Accel Z`, dorso-ventral). The two
+columns of one file count as simultaneous, so the AO markers are shown. Parser: `src/io/shimmerCsv.ts`.
+
+```
+"sep=,"                                   ← optional Excel hint line ("sep=<tab>" in the tab-separated files)
+Shimmer_D0CD_Timestamp_Shimmer_CAL,Shimmer_D0CD_Accel_LN_X_CAL,…,Shimmer_D0CD_Gyro_Z_CAL,
+Ticks,m/(s^2),m/(s^2),m/(s^2),no_units,no_units,mV,mV,mV,mV,deg/s,deg/s,deg/s,
+12056.732177734375,1.9565217391304348,1.9130434782608696,10.891304347826086,128.0,128.0,0.2074218,…,
+```
+
+| Column | A    | B, C, D               | E, F   | G, H, I                         | J                     | K, L, M      |
+| ------ | ---- | --------------------- | ------ | ------------------------------- | --------------------- | ------------ |
+| Signal | time | Accel X, Y, Z (= SCG) | status | ECG LA-RA, LL-LA, LL-RA (leads) | Vx-RL (not connected) | Gyro (= GCG) |
+| Unit   | ms   | m/s²                  | –      | mV                              | mV                    | deg/s        |
+| App    | –    | SCG, **kept in m/s²** | –      | ECG, **converted to volts**     | not offered           | not offered  |
+
+| Files        | Layout                                      | Time column                                       | fs     | Opens  |
+| ------------ | ------------------------------------------- | ------------------------------------------------- | ------ | ------ |
+| CP-01…70     | `"sep=,"`, comma                            | `…Timestamp_Shimmer_CAL`, unit "Ticks", values ms | 256 Hz | yes    |
+| UP-01…21     | `"sep=<tab>"`, tab                          | `ECG_TimestampSync_Unix_CAL`, ms (clock drifts)   | 256 Hz | yes    |
+| UP-22, UP-23 | `"sep=,"`, comma                            | `ECG_Timestamp_Unix_CAL`, ms, rounded to 0.01 ms  | 512 Hz | yes    |
+| UP-24…30     | comma, no `sep` line (saved again by Excel) | rounded by Excel: every row reads `1.57356E+12`   | 512 Hz | **no** |
+
+- Recognised by its header: at least 3 named columns, and a units row whose first cell is `ms` or `Ticks`. The
+  delimiter comes from the `sep=` line, otherwise tab if the names line has tabs, otherwise comma. A trailing
+  delimiter, a byte-order mark and CRLF line endings are accepted.
+- **Units:** an ECG lead is converted from mV to volts (× 0.001), like every ECG of the app; an accelerometer axis is
+  kept exactly in m/s² (the channel's unit is `m/s2`, see "Units" below).
+- **Lost samples:** the patch streamed over Bluetooth and the files miss a few samples every 3–5 s (CP-01: 183 in 103
+  gaps, the longest 148 ms; UP-01: 596, one gap of 1 s). A time step longer than 1.5 × the median step is a gap: the
+  lost samples become **NaN** (rule "missing samples are NaN, never skipped"), so the time axis stays true. The
+  source line under the controls shows how many (`… · 183 missing (gaps)`). The QRS detector bridges gaps up to
+  0.1 s (display only, see `docs/architecture.md`).
+- **fs** = round((rows + lost − 1) / (t_last − t_first)) over the whole file, lost samples included. The median step
+  is used only to find the gaps: in some files one step is rounded to 0.01 ms (1000 / 1.95 ms = 513 Hz instead of
+  512), and in UP-01…21 the computer clock of the time column drifts (3.9099 ms instead of 3.90625 ms).
+- A time column that does not increase (UP-24…30, rounded by Excel) fails with a message naming Excel; so does a
+  time that goes back. An empty value cell is a missing sample (NaN); any other text fails and names the line.
+- Known dataset notes (`Read_ME.txt`): UP-28 misses one ECG lead (electrode detached); CP-01…38 have the SCG and GCG
+  **y** axis reversed (Z, the axis to use, is not affected). The dataset's own R and AO annotations (`MAT_Files.zip`,
+  `JSON_Files.zip`) are not read by the app.
+- Local copies for the dev server: `public/samples/local/zenodo_vhd/` (git-ignored, ~20–60 MB per file), listed in
+  the local manifest as `vhd_cp01_ecg` (column G) + `vhd_cp01_scg` (column D), and the same for UP-01.
+
 ## XLSX (input)
 
 Read with SheetJS, **lazy-loaded**: the library is a separate chunk (~490 kB) downloaded only when an `.xlsx` file is
@@ -149,8 +201,8 @@ Common rules (`src/io/exportShared.ts`):
 - **Sample index = the live session's index** (from Start), not re-based to 0: a recording started 7.09 s after Start
   begins at index 21270. Each channel starts recording at its own next sample, so channels may start a few samples
   apart: those cells are empty.
-- **Values** in volts, written with the shortest decimal that reads back to exactly the same Float32 (lossless: raw
-  is sacred), e.g. `1.605213`, `0.02226`, `-6.5644135e-12`. **Missing samples are empty cells**, never skipped.
+- **Values** in the channel's unit (volts; m/s² for an accelerometer SCG from a Shimmer CSV, see "Units"
+  below), written with the shortest decimal that reads back to exactly the same Float32 (lossless: raw is sacred), e.g. `1.605213`, `0.02226`, `-6.5644135e-12`. **Missing samples are empty cells**, never skipped.
 - **Markers** are on the row of their sample. Several markers on one sample share the cell (`rest | movement`).
   Rows cover every sample and every marker. With **different fs**, a marker goes to `round(t × fs)` on the other
   channel's clock.
@@ -167,7 +219,7 @@ One workbook, opened on the **Info** sheet:
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Info**    | Field / value: session, recorded (local time), acquisition started (= sample index 0), duration, channels and fs, source and its details, number of markers, synthetic settings, the names of the data sheets, then what each data column means |
 | **Markers** | `# · Time (s) · Time (min:s) · Name · Sample index`, one row per marker in the order they were placed (`No markers in this recording` when there are none). The sample index is on the reference channel (highest fs, ECG if equal)             |
-| **Data**    | `Time (s) · ECG (V) · SCG (V) · Marker · Sample index`, one row per sample                                                                                                                                                                      |
+| **Data**    | `Time (s) · ECG (V) · SCG (V) · Marker · Sample index`, one row per sample (`SCG (m/s²)` for an accelerometer SCG)                                                                                                                              |
 
 - **Layout:** bold header on grey, frozen (it stays visible while scrolling), column widths set, Time shown with 6
   decimals (only the display: the cell holds the value), the **whole row of a marker in light yellow**.
@@ -216,6 +268,8 @@ sample_index,time_s,ecg_V,scg_V,marker
 21271,0.000333,0.00017853011,-7.0168e-12,stand up
 ```
 
+- **Value columns** are named `<channel>_<unit>`: `ecg_V`, `scg_V`, or `scg_m_s2` for an accelerometer SCG (m/s²,
+  Shimmer CSV). The legend in the header says the unit. `scripts/check_export.py` reads any value column.
 - **Header:** lines starting with `#`, one `# Key: value` per line, then a legend of the columns. The first line
   always starts with `# ECG/SCG Monitor export - format v2`. Times are the **local time** of the computer that
   exports, with its UTC offset (informative, ± tens of ms): `Recorded` = when Record was pressed,
@@ -237,6 +291,19 @@ with `python scripts/check_export.py <file.csv> [<file2.csv>]` (standard library
 `time_s` from 0 with the same zero in both files, missing samples, markers (and their agreement between two files),
 and for a synthetic session without noise every R and AO peak position. Exports of format v1 (before 2026-11-03) are
 not accepted: export the saved session again.
+
+## Units
+
+Every channel has a unit (`ChannelInfo.unit`, `src/core/units.ts`), fixed for the session like its fs:
+
+| Unit   | Where it comes from                                          | Plot (axis, readout) | Excel column | CSV column |
+| ------ | ------------------------------------------------------------ | -------------------- | ------------ | ---------- |
+| `V`    | lab `.lvm` / `.csv` / `.xlsx`, synthetic source, Shimmer ECG | mV (× 1000)          | `ECG (V)`    | `ecg_V`    |
+| `m/s2` | accelerometer column of a Shimmer CSV (SCG)                  | m/s² (as is)         | `SCG (m/s²)` | `scg_m_s2` |
+
+Samples are always stored, recorded and exported in their unit, exactly as received; only the display scales them.
+Saved sessions keep the unit of each channel (`SavedChannel.unit`); sessions saved before units existed have none
+and are in volts.
 
 ## Markers
 
@@ -274,10 +341,11 @@ Database `ecg-scg-monitor` (version 1), managed by `src/recording/db.ts`. It liv
 
 ## Test fixtures (`tests/fixtures/`, committed, synthetic)
 
-| File                        | Channel   | fs      | Samples     | Content                                                                                                |
-| --------------------------- | --------- | ------- | ----------- | ------------------------------------------------------------------------------------------------------ |
-| `ecg_synthetic.lvm`         | ECG       | 3000 Hz | 6,000 (2 s) | fake PQRST at 72 bpm, 1.6 V offset, same LVM layout incl. the `Samples 1000` quirk                     |
-| `scg_synthetic.csv`         | SCG       | 3000 Hz | 6,000 (2 s) | fake damped 30 Hz bursts 80 ms after each R peak, ≈ ±0.05 V                                            |
-| `ecg_scg_synthetic_4ch.lvm` | ECG + SCG | 3000 Hz | 6,000 (2 s) | the two signals above in the 4-channel layout of the newer lab files: ECG in B, SCG in D, flat F and H |
+| File                            | Channel   | fs      | Samples             | Content                                                                                                                                       |
+| ------------------------------- | --------- | ------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ecg_synthetic.lvm`             | ECG       | 3000 Hz | 6,000 (2 s)         | fake PQRST at 72 bpm, 1.6 V offset, same LVM layout incl. the `Samples 1000` quirk                                                            |
+| `scg_synthetic.csv`             | SCG       | 3000 Hz | 6,000 (2 s)         | fake damped 30 Hz bursts 80 ms after each R peak, ≈ ±0.05 V                                                                                   |
+| `ecg_scg_synthetic_4ch.lvm`     | ECG + SCG | 3000 Hz | 6,000 (2 s)         | the two signals above in the 4-channel layout of the newer lab files: ECG in B, SCG in D, flat F and H                                        |
+| `ecg_scg_synthetic_shimmer.csv` | ECG + SCG | 256 Hz  | 1,024 (4 s), 2 lost | Shimmer CSV layout (CP-xx files of the Zenodo dataset): ECG leads in mV (G–I), SCG on Accel Z in m/s² over gravity (D), rows 500–501 left out |
 
 Regenerate with `npm run fixtures` (deterministic).

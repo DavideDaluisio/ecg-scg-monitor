@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { loadRecordings } from './io/manifest.ts'
 import { useAppStore } from './state/store.ts'
 import { ChannelPanel } from './ui/ChannelPanel.tsx'
+import { ReviewBar } from './ui/ReviewBar.tsx'
 import { SavedSessionList } from './ui/SavedSessionList.tsx'
 import { TopBar } from './ui/TopBar.tsx'
 
@@ -40,6 +41,9 @@ function App() {
         <ChannelPanel channel="ecg" />
         <ChannelPanel channel="scg" />
       </main>
+
+      {/* Under the plots: the last 30 s at a glance, and scrolling back in them while paused. */}
+      <ReviewBar />
 
       <SavedSessionList />
     </div>

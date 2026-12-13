@@ -56,14 +56,36 @@ export class RingBuffer {
    * Samples that are too old (already overwritten) or not written yet become NaN.
    */
   copyRange(startIndex: number, out: Float32Array): void {
-    const oldest = this.startIndex
-    for (let i = 0; i < out.length; i++) {
-      const index = startIndex + i
-      // if/else on purpose: V8 boxes the result of `cond ? float : NaN` into a new heap number on every sample
-      // (≈ 1 MB of garbage per frame with two panels).
-      if (index >= oldest && index < this.nextIndex) out[i] = this.data[index % this.capacity]
-      else out[i] = NaN
+    // Three straight runs (NaN, held samples, NaN) instead of a range check and a `%` on every sample: this runs
+    // on up to 90,000 samples per panel per frame (30 s window), and the per-sample `%` was most of its cost.
+    const length = out.length
+    // out[0 … firstHeld) is too old (already overwritten), out[firstHeld … endHeld) is held, the rest not written yet.
+    const firstHeld = Math.min(Math.max(this.startIndex - startIndex, 0), length)
+    const endHeld = Math.min(Math.max(this.nextIndex - startIndex, 0), length)
+
+    let i = 0
+    for (; i < firstHeld; i++) out[i] = NaN
+    if (i < endHeld) {
+      // Slot of the first held sample, then walk the ring, wrapping to slot 0 at the end.
+      let slot = (startIndex + i) % this.capacity
+      for (; i < endHeld; i++) {
+        out[i] = this.data[slot]
+        slot++
+        if (slot === this.capacity) slot = 0
+      }
     }
+    for (; i < length; i++) out[i] = NaN
+  }
+
+  /**
+   * An independent copy with the same samples and indices: later push() calls on this buffer do not change it.
+   * It allocates a whole new array, so it is for rare events (pausing the display), never for every frame.
+   */
+  copy(): RingBuffer {
+    const clone = new RingBuffer(this.capacity)
+    clone.data.set(this.data)
+    clone.nextIndex = this.nextIndex
+    return clone
   }
 
   private writeNaN(count: number): void {

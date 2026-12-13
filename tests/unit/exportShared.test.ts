@@ -11,7 +11,7 @@ import {
 } from '../../src/io/exportShared.ts'
 
 function channel(id: ChannelId, fs: number, first: number, values: number[]): ExportChannel {
-  return { id, fs, firstSampleIndex: first, samples: Float32Array.from(values) }
+  return { id, fs, firstSampleIndex: first, unit: 'V', samples: Float32Array.from(values) }
 }
 
 describe('groupByClock', () => {

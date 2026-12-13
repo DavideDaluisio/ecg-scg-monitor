@@ -1,9 +1,11 @@
 // Excel export of a saved session (format: docs/data-formats.md, "Excel export"): one .xlsx file with an Info sheet,
 // a Markers sheet and the data sheets, made to be read by people. Pure functions: no DOM, no database. zip.ts turns
 // the result into the file.
-// Raw is sacred: the data sheets hold every sample in volts exactly as recorded (formatSample reads back to the
-// same Float32), missing ones are empty cells, and the sample index is the live session's one.
+// Raw is sacred: the data sheets hold every sample in its unit (volts, or m/s² for an accelerometer SCG) exactly as
+// recorded (formatSample reads back to the same Float32), missing ones are empty cells, and the sample index is the
+// live session's one.
 import { sampleIndexToSeconds } from '../core/time.ts'
+import { UNITS } from '../core/units.ts'
 import { markerRecordingTimeS, recordingZeroSeconds } from '../recording/markers.ts'
 import type { SavedSession } from '../recording/types.ts'
 import {
@@ -142,6 +144,11 @@ function splitIntoSheets(
   return sheets
 }
 
+// "ECG (V)", "SCG (V)", or "SCG (m/s²)" for an accelerometer SCG.
+function columnTitle(channel: ExportChannel): string {
+  return `${channel.id.toUpperCase()} (${UNITS[channel.unit].shortName})`
+}
+
 // The end of a sheet in minutes, rounded up to 0.1 min: "5", "6.2" ("5-5 min" for a few samples would be odd).
 function minutesLabel(minutes: number): string {
   const tenths = Math.ceil(Math.round(minutes * 1e6) / 1e5) / 10
@@ -156,7 +163,7 @@ function* dataSheetParts(sheet: DataSheet, zeroS: number): Generator<string> {
   const indexColumn = columnLetter(channels.length + 2)
   const header: XlsxCell[] = [
     'Time (s)',
-    ...channels.map((channel) => `${channel.id.toUpperCase()} (V)`),
+    ...channels.map(columnTitle),
     'Marker',
     'Sample index',
   ].map((title) => ({ value: title, style: STYLE.header }))
@@ -276,8 +283,9 @@ function infoSheet(
     field('Time (s)', 'Seconds since Record was pressed (the first recorded sample is 0).'),
     ...channels.map((channel) =>
       field(
-        `${channel.id.toUpperCase()} (V)`,
-        `${channel.id.toUpperCase()} in volts exactly as received: not filtered, not resampled. ` +
+        columnTitle(channel),
+        `${channel.id.toUpperCase()} in ${UNITS[channel.unit].longName} exactly as received: ` +
+          'not filtered, not resampled. ' +
           'Empty cell = missing sample.',
       ),
     ),

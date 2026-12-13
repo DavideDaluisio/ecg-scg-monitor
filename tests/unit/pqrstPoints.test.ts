@@ -47,10 +47,10 @@ describe('findPqrst', () => {
       )
     }
     // The value is the raw sample at that index (the dot sits on the trace).
-    expect(beat!.r.valueV).toBe(samples[beat!.r.sampleIndex - firstIndex])
-    expect(beat!.p!.valueV).toBeGreaterThan(0)
-    expect(beat!.q!.valueV).toBeLessThan(0)
-    expect(beat!.s!.valueV).toBeLessThan(0)
+    expect(beat!.r.value).toBe(samples[beat!.r.sampleIndex - firstIndex])
+    expect(beat!.p!.value).toBeGreaterThan(0)
+    expect(beat!.q!.value).toBeLessThan(0)
+    expect(beat!.s!.value).toBeLessThan(0)
   })
 
   it('leaves out a wave that has no peak in its window (no Q wave)', () => {
@@ -118,8 +118,8 @@ describe('findExtreme', () => {
   const samples = Float32Array.from([0, 1, 3, 2, 5, 4, 0])
 
   it('returns the index and value of the highest or lowest sample', () => {
-    expect(findExtreme(samples, 10, 10, 16, 'max', 0)).toEqual({ sampleIndex: 14, valueV: 5 })
-    expect(findExtreme(samples, 10, 12, 14, 'min', 0)).toEqual({ sampleIndex: 13, valueV: 2 })
+    expect(findExtreme(samples, 10, 10, 16, 'max', 0)).toEqual({ sampleIndex: 14, value: 5 })
+    expect(findExtreme(samples, 10, 12, 14, 'min', 0)).toEqual({ sampleIndex: 13, value: 2 })
   })
 
   it('returns null when the extreme is on an end or the window is too short', () => {
@@ -131,7 +131,7 @@ describe('findExtreme', () => {
 
   it('needs the extreme to stand out from both ends by more than minProminence', () => {
     // [1, 3, 2, 5, 4]: the top (5) is 1 above the higher end (4).
-    expect(findExtreme(samples, 10, 11, 15, 'max', 0.9)).toEqual({ sampleIndex: 14, valueV: 5 })
+    expect(findExtreme(samples, 10, 11, 15, 'max', 0.9)).toEqual({ sampleIndex: 14, value: 5 })
     expect(findExtreme(samples, 10, 11, 15, 'max', 1)).toBeNull()
   })
 

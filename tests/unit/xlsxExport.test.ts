@@ -15,7 +15,7 @@ import { zipToBlob } from '../../src/io/zip.ts'
 import type { Marker, SavedSession } from '../../src/recording/types.ts'
 
 function channel(id: ChannelId, fs: number, first: number, values: number[]): ExportChannel {
-  return { id, fs, firstSampleIndex: first, samples: Float32Array.from(values) }
+  return { id, fs, firstSampleIndex: first, unit: 'V', samples: Float32Array.from(values) }
 }
 
 function session(channels: ExportChannel[], markers: Marker[] = []): SavedSession {
@@ -113,6 +113,18 @@ describe('buildXlsxExport', () => {
     expect(rows('Markers')[1]).toEqual([null, null, null, 'No markers in this recording', null])
   })
 
+  it('titles an accelerometer SCG column "SCG (m/s²)" and describes its unit', async () => {
+    const shimmer = [
+      channel('ecg', 10, 0, [0.0012]),
+      { ...channel('scg', 10, 0, [9.81]), unit: 'm/s2' as const },
+    ]
+    const { rows } = await exportAndRead(shimmer)
+    expect(rows('Data')[0]).toEqual(['Time (s)', 'ECG (V)', 'SCG (m/s²)', 'Marker', 'Sample index'])
+    expect(rows('Data')[1]).toEqual([0, 0.0012, 9.81, null, 0])
+    const info = new Map(rows('Info').map((row) => [row[0], row[1]]))
+    expect(info.get('SCG (m/s²)')).toMatch(/^SCG in m\/s² exactly as received/)
+  })
+
   it('describes the session and the columns on the Info sheet', async () => {
     const { rows } = await exportAndRead(sameFs, markers)
     const info = new Map(rows('Info').map((row) => [row[0], row[1]]))
@@ -120,7 +132,9 @@ describe('buildXlsxExport', () => {
     expect(info.get('Session')).toBe('session_2026-10-08_15-04-05')
     // The wall-clock date and time of the recording (local time of the computer that exports).
     expect(info.get('Recorded')).toBe(localDateTime('2026-10-08T13:04:05.000Z'))
-    expect(info.get('Recorded')).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:05 local time \(UTC[+-]\d{2}:\d{2}\)$/)
+    expect(info.get('Recorded')).toMatch(
+      /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:05 local time \(UTC[+-]\d{2}:\d{2}\)$/,
+    )
     expect(info.get('Acquisition started')).toBe(
       `${localDateTime('2026-10-08T13:04:00.000Z')} (= sample index 0)`,
     )

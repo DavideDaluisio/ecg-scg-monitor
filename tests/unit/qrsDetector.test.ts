@@ -146,13 +146,25 @@ describe('QrsDetector', () => {
     expectOneDetectionPerBeat(afterGap, 72, 30, 11 + LEARNING_S + 0.3)
   })
 
-  it('restarts after a NaN sample', () => {
+  it('restarts after more than 0.1 s of NaN samples (lost data)', () => {
     const fs = 1000
     const samples = syntheticEcg({ heartRateBpm: 72, fs, seconds: 20 })
-    samples[8 * fs] = NaN
+    samples.fill(NaN, 8 * fs, 8 * fs + 101) // 101 ms
     const peaks = detect(samples, fs)
     expect(peaks.some((t) => t > 8 && t < 8 + LEARNING_S)).toBe(false)
     expect(peaks.filter((t) => t > 8 + LEARNING_S).length).toBeGreaterThan(5)
+  })
+
+  it('bridges short NaN gaps without restarting (a few samples lost every few seconds)', () => {
+    // Like the Shimmer CSVs of the Zenodo dataset: 256 Hz, 1 to 2 samples lost every ~4 s, one gap of 0.1 s.
+    const fs = 256
+    const seconds = 30
+    const samples = syntheticEcg({ heartRateBpm: 72, fs, seconds })
+    for (let t = 3.1; t < seconds; t += 4)
+      samples.fill(NaN, Math.round(t * fs), Math.round(t * fs) + 2)
+    samples.fill(NaN, 20 * fs, 20 * fs + Math.round(0.1 * fs))
+    // No new learning phase after any of the gaps: every beat after the first one is found exactly once.
+    expectOneDetectionPerBeat(detect(samples, fs), 72, seconds)
   })
 
   it('skips samples it has already processed (overlapping block)', () => {

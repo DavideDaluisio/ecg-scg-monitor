@@ -1,13 +1,23 @@
 // UI state (zustand). Samples never go through here: they flow source → ring buffer → plot (src/state/session.ts).
 import { create } from 'zustand'
 import type { ChannelId, SourceStatus } from '../core/types.ts'
-import type { LvmColumn } from '../io/lvm.ts'
+import type { SignalUnit } from '../core/units.ts'
+import type { SignalColumn } from '../io/parsedSignal.ts'
 import { areSimultaneous, type RecordingEntry } from '../io/manifest.ts'
 import { addCustomMarkerType, removeCustomMarkerType } from '../recording/markers.ts'
 import type { SavedSession } from '../recording/types.ts'
 import { loadCustomMarkerTypes, saveCustomMarkerTypes } from './customMarkerTypes.ts'
 
-export type WindowSeconds = 5 | 10
+/** Length (s) of the visible window: one of ZOOM_LEVELS_S. */
+export type WindowSeconds = number
+/**
+ * The zoom levels of the mouse wheel and the pinch on the plots, from 0.5 s (one QRS fills the plot) to 30 s
+ * (everything the ring buffers hold). One step changes the window by 2× at most. Fixed levels, not a continuous
+ * zoom: the plots reallocate their scratch arrays only when the level changes, never while dragging.
+ */
+export const ZOOM_LEVELS_S: readonly WindowSeconds[] = [0.5, 1, 2, 3, 5, 7, 10, 15, 20, 30]
+/** The shortcuts of the top bar (all of them are zoom levels). */
+export const WINDOW_CHOICES: readonly WindowSeconds[] = [2, 5, 10, 30]
 
 /** Where the samples come from: recorded files (one per channel) or the synthetic generator. */
 export type SourceKind = 'replay' | 'synthetic'
@@ -49,16 +59,22 @@ interface AppState {
   diskFiles: Record<ChannelId, File | null>
   // Signal columns of that file when it is a multi-channel .lvm (empty otherwise), and the one chosen (a letter,
   // null until the user picks one: there is no guessed default).
-  diskColumns: Record<ChannelId, LvmColumn[]>
+  diskColumns: Record<ChannelId, SignalColumn[]>
   diskColumnChoices: Record<ChannelId, string | null>
   syntheticSettings: SyntheticSettings
   status: SourceStatus
   sourceInfo: string // e.g. "ecg_subject01 · 3000 Hz · 72,000 samples (24.0 s)"
   // Channels of the current or last session: their panels show a plot. Kept after Stop, so the last frame stays.
   sessionChannels: ChannelId[]
+  // Unit of each channel's samples in that session (the panel title and the plot axis depend on it).
+  channelUnits: Record<ChannelId, SignalUnit>
   // True when the session plays an ECG and an SCG file that were not recorded at the same time.
   notSimultaneous: boolean
-  paused: boolean // display only: acquisition keeps running
+  // Display only: acquisition and recording keep running. While paused the plots show a copy of the ring buffers
+  // (src/state/review.ts), and the user can scroll back through it.
+  paused: boolean
+  reviewEndS: number // end (s) of the data in that copy; 0 while live
+  reviewOffsetS: number // seconds between the right edge of the visible window and reviewEndS; 0 = latest
   windowSeconds: WindowSeconds
   showPqrst: boolean // the P, Q, R, S, T symbols on the ECG panel (display only)
   showAo: boolean // the AO symbols on the SCG panel (display only)
@@ -74,14 +90,17 @@ interface AppState {
   setRecordings: (recordings: RecordingEntry[]) => void
   setSourceKind: (kind: SourceKind) => void
   setReplayChoice: (channel: ChannelId, choice: string) => void
-  setDiskFile: (channel: ChannelId, file: File, columns: LvmColumn[]) => void
+  setDiskFile: (channel: ChannelId, file: File, columns: SignalColumn[]) => void
   setDiskColumnChoice: (channel: ChannelId, column: string | null) => void
   setSyntheticSettings: (changes: Partial<SyntheticSettings>) => void
   setStatus: (status: SourceStatus) => void
   setSourceInfo: (info: string) => void
   setSessionChannels: (channels: ChannelId[]) => void
+  setChannelUnits: (units: Record<ChannelId, SignalUnit>) => void
   setNotSimultaneous: (notSimultaneous: boolean) => void
-  setPaused: (paused: boolean) => void
+  // Pauses (with the end of the copied data) or resumes the display; both start again at the latest window.
+  setReview: (paused: boolean, endS: number) => void
+  setReviewOffsetS: (offsetS: number) => void
   setWindowSeconds: (seconds: WindowSeconds) => void
   setShowPqrst: (show: boolean) => void
   setShowAo: (show: boolean) => void
@@ -104,8 +123,11 @@ export const useAppStore = create<AppState>()((set) => ({
   status: { state: 'idle' },
   sourceInfo: '',
   sessionChannels: [],
+  channelUnits: { ecg: 'V', scg: 'V' },
   notSimultaneous: false,
   paused: false,
+  reviewEndS: 0,
+  reviewOffsetS: 0,
   windowSeconds: 10,
   showPqrst: true,
   showAo: true,
@@ -140,8 +162,10 @@ export const useAppStore = create<AppState>()((set) => ({
   setStatus: (status) => set({ status }),
   setSourceInfo: (sourceInfo) => set({ sourceInfo }),
   setSessionChannels: (sessionChannels) => set({ sessionChannels }),
+  setChannelUnits: (channelUnits) => set({ channelUnits }),
   setNotSimultaneous: (notSimultaneous) => set({ notSimultaneous }),
-  setPaused: (paused) => set({ paused }),
+  setReview: (paused, endS) => set({ paused, reviewEndS: paused ? endS : 0, reviewOffsetS: 0 }),
+  setReviewOffsetS: (reviewOffsetS) => set({ reviewOffsetS }),
   setWindowSeconds: (windowSeconds) => set({ windowSeconds }),
   setShowPqrst: (showPqrst) => set({ showPqrst }),
   setShowAo: (showAo) => set({ showAo }),

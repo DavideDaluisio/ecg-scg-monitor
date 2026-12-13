@@ -83,4 +83,39 @@ describe('RingBuffer', () => {
     buffer.push(0, Float32Array.from([1, NaN, 3]))
     expect(read(buffer, 0, 3)).toEqual([1, NaN, 3])
   })
+
+  it('copy() keeps the samples and indices of the moment it was made', () => {
+    const buffer = new RingBuffer(5)
+    buffer.push(0, ramp(0, 7)) // already wrapped around: holds 2..6
+    const copy = buffer.copy()
+    expect(copy.capacity).toBe(5)
+    expect(copy.endIndex).toBe(7)
+    expect(copy.startIndex).toBe(2)
+    expect(read(copy, 2, 5)).toEqual([2, 3, 4, 5, 6])
+
+    // The live buffer goes on and overwrites 2..4: the copy does not change.
+    buffer.push(7, ramp(7, 3))
+    expect(read(buffer, 2, 5)).toEqual([NaN, NaN, NaN, 5, 6])
+    expect(copy.endIndex).toBe(7)
+    expect(read(copy, 2, 5)).toEqual([2, 3, 4, 5, 6])
+  })
+
+  // copyRange() reads in straight runs (no per-sample `%`): check every start and length against the simple rule
+  // "the sample if still held, otherwise NaN", across the wrap point, before index 0 and past the newest sample.
+  it('copyRange() matches the per-sample rule for every start and length', () => {
+    const capacity = 7
+    for (const written of [0, 3, 7, 10, 20]) {
+      const buffer = new RingBuffer(capacity)
+      if (written > 0) buffer.push(0, ramp(0, written))
+      const oldest = Math.max(0, written - capacity)
+      for (let start = -3; start <= written + 3; start++) {
+        for (let count = 0; count <= capacity + 4; count++) {
+          const expected = Array.from({ length: count }, (_, i) =>
+            start + i >= oldest && start + i < written ? start + i : NaN,
+          )
+          expect(read(buffer, start, count)).toEqual(expected)
+        }
+      }
+    }
+  })
 })

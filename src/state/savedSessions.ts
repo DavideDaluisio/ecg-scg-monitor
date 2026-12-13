@@ -96,6 +96,7 @@ async function loadExportChannels(session: SavedSession): Promise<ExportChannel[
       id: channel.id,
       fs: channel.fs,
       firstSampleIndex: channel.firstSampleIndex,
+      unit: channel.unit ?? 'V', // sessions saved before units existed are in volts
       samples: await loadChannelSamples(db, session.id, channel),
     })),
   )

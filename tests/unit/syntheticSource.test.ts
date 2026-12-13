@@ -43,10 +43,10 @@ afterEach(() => {
 })
 
 describe('SyntheticSource', () => {
-  it('declares ECG and SCG with their own fs', () => {
+  it('declares ECG and SCG with their own fs, in volts', () => {
     expect(makeSource({ ecgFs: 500, scgFs: 3000 }).channels).toEqual([
-      { id: 'ecg', fs: 500 },
-      { id: 'scg', fs: 3000 },
+      { id: 'ecg', fs: 500, unit: 'V' },
+      { id: 'scg', fs: 3000, unit: 'V' },
     ])
   })
 

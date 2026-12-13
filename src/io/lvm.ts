@@ -1,19 +1,12 @@
 // Parser for LabVIEW .lvm text files with one segment (format: docs/data-formats.md).
 // A file may hold several channels side by side (e.g. ECG in column B, SCG in column D): the caller picks one by
 // its spreadsheet column letter, the letter the lab sees when the file is opened in Excel.
-import type { ParsedSignal } from './parsedSignal.ts'
+import type { ParsedSignal, SignalColumn } from './parsedSignal.ts'
 import { sampleRateFromTimes } from './sampleRate.ts'
 
 const END_OF_HEADER = '***End_of_Header***'
 const TIME_TITLE = 'X_Value' // title of a time column
 const COMMENT_TITLE = 'Comment' // LabVIEW's last column, always empty in the lab files
-
-/** A signal column of an LVM file (not a time or comment column). */
-export interface LvmColumn {
-  letter: string // spreadsheet letter, e.g. "D"
-  name: string // title in the file, e.g. "Voltage_1 (Filtered)"
-  index: number // position in a data row (A = 0)
-}
 
 /**
  * Reads one channel. `column` is the spreadsheet letter of the signal (e.g. "D"); it may be null only when the
@@ -86,14 +79,14 @@ export function parseLvm(text: string, column: string | null = null): ParsedSign
     samples[n++] = value
   }
 
-  return { fs: sampleRateFromTimes(count, firstTime, lastTime), samples }
+  return { fs: sampleRateFromTimes(count, firstTime, lastTime), unit: 'V', samples }
 }
 
 /**
  * The signal columns of an LVM file, read from its header only (the UI passes just the first kilobytes of a
  * large file). Empty when the file has no header or no column line.
  */
-export function listLvmColumns(text: string): LvmColumn[] {
+export function listLvmColumns(text: string): SignalColumn[] {
   const lines = text.split(/\r?\n/)
   const headerEnds = findHeaderEnds(lines)
   const columnLine = headerEnds.length >= 2 ? lines[headerEnds[1] + 1] : undefined
@@ -120,8 +113,8 @@ function findHeaderEnds(lines: string[]): number[] {
   return headerEnds
 }
 
-function signalColumns(titles: string[]): LvmColumn[] {
-  const columns: LvmColumn[] = []
+function signalColumns(titles: string[]): SignalColumn[] {
+  const columns: SignalColumn[] = []
   titles.forEach((title, index) => {
     if (title === '' || title === TIME_TITLE || title === COMMENT_TITLE) return
     columns.push({ letter: columnLetter(index), name: title, index })
@@ -129,7 +122,7 @@ function signalColumns(titles: string[]): LvmColumn[] {
   return columns
 }
 
-function chooseColumn(titles: string[], column: string | null): LvmColumn {
+function chooseColumn(titles: string[], column: string | null): SignalColumn {
   const columns = signalColumns(titles)
   const list = columns.map((c) => `${c.letter} ${c.name}`).join(', ')
   if (columns.length === 0) throw new Error('This LVM file has no signal column')

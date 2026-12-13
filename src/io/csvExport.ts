@@ -3,6 +3,7 @@
 // Raw is sacred: every sample is written exactly (it reads back to the same Float32), missing ones are empty
 // cells, and the sample index is the live session's one (never re-based or resampled).
 import { sampleIndexToSeconds } from '../core/time.ts'
+import { UNITS } from '../core/units.ts'
 import { recordingZeroSeconds } from '../recording/markers.ts'
 import type { SavedSession } from '../recording/types.ts'
 import {
@@ -101,13 +102,19 @@ function headerLines(
     '#   time_s = seconds since the start of this recording',
     ...channels.map(
       (channel) =>
-        `#   ${channel.id}_V = ${channel.id.toUpperCase()} in volts exactly as received ` +
+        `#   ${columnName(channel)} = ${channel.id.toUpperCase()} in ${UNITS[channel.unit].longName} ` +
+        'exactly as received ' +
         '(not filtered or resampled by the app) - empty cell = missing sample',
     ),
     `#   marker = label of the marker placed on this sample ('${MARKER_SEPARATOR.trim()}' between several)`,
     "# Python: pandas.read_csv with comment='#'",
-    ['sample_index', 'time_s', ...channels.map((c) => `${c.id}_V`), 'marker'].join(','),
+    ['sample_index', 'time_s', ...channels.map(columnName), 'marker'].join(','),
   ]
+}
+
+// "ecg_V", "scg_V", or "scg_m_s2" for an accelerometer SCG: the unit is part of the column name.
+function columnName(channel: ExportChannel): string {
+  return `${channel.id}_${UNITS[channel.unit].exportSuffix}`
 }
 
 // A free text (description, setting) on one header line: no line breaks, and no ',' or ';', so that Excel keeps

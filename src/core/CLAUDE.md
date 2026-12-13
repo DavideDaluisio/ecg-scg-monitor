@@ -13,12 +13,13 @@ interface SampleBlock {
   seq: number // per-channel block counter from the source (a gap = lost data)
   firstSampleIndex: number // index of samples[0] on this channel's sample clock
   fs: number // samples per second of this channel (3000 for the current lab data)
-  samples: Float32Array // values in volts
+  samples: Float32Array // values in the channel's unit (ChannelInfo.unit)
 }
 
 interface ChannelInfo {
   id: ChannelId
   fs: number
+  unit: SignalUnit // 'V' | 'm/s2' (units.ts), fixed for the whole session
 }
 
 type SourceState = 'idle' | 'connecting' | 'running' | 'reconnecting' | 'ended' | 'error'
@@ -49,7 +50,9 @@ Time helpers (`time.ts`): `sampleIndexToSeconds(index, fs)` = `index / fs`,
 - Never compare sample indices of two different channels directly: convert to seconds first.
 - **Index 0 of every channel is the same instant** (session start).
 - A channel's `fs` never changes during a session. A different `fs` means a new session.
-- Values are stored in **volts**. Conversion to mV happens only at display time.
+- Values are stored in **the channel's unit**, exactly as received: volts (lab files, synthetic, ECG leads) or m/s²
+  (accelerometer SCG of a Shimmer CSV). `units.ts` says how each unit is displayed (V → mV) and exported
+  (`ecg_V`, `scg_m_s2`). Conversion happens only at display time.
 - `RingBuffer` (`ringBuffer.ts`) is per channel and preallocated (30 s × fs in `src/state/session.ts`).
   `push()` and `copyRange()` must not allocate (no `subarray()` either). API:
   - `push(firstSampleIndex, samples)`: writes a block with wrap-around. A gap before `firstSampleIndex` is filled

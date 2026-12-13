@@ -22,7 +22,8 @@ import {
   type SyntheticSettings,
 } from './store.ts'
 
-const BUFFER_SECONDS = 30
+/** Seconds held by each channel's ring buffer: the most a paused display can scroll back. */
+export const BUFFER_SECONDS = 30
 const DEFAULT_MARKER_LABEL = 'marker' // when the label field is empty
 const NO_BEATS: readonly PqrstBeat[] = []
 const NO_POINTS: readonly WavePoint[] = []
@@ -49,6 +50,8 @@ let unsubscribe: (() => void)[] = []
 const buffers = new Map<ChannelId, ChannelBuffer>()
 // Increases on every start/stop, so a file that finishes loading after the user pressed Stop is ignored.
 let sessionToken = 0
+// Increases only when a start creates new ring buffers: the plots reset their Y autoscale when it changes.
+let sessionNumber = 0
 
 let recorder: Recorder | null = null
 let recordingChannels: SavedChannel[] = [] // where each channel's recording started
@@ -67,6 +70,11 @@ let scgAo: AoTracker | null = null
 
 export function getChannelBuffer(channel: ChannelId): ChannelBuffer | null {
   return buffers.get(channel) ?? null
+}
+
+/** Changes when a new session replaces the ring buffers (not on Stop, which keeps the last frame). */
+export function getSessionNumber(): number {
+  return sessionNumber
 }
 
 /**
@@ -114,11 +122,15 @@ export function startReplay(inputs: ReplayInput[]): Promise<void> {
     const tracks = await Promise.all(inputs.map(loadTrack))
     const name = tracks.map((track) => track.name).join(' + ')
     const info = tracks
-      .map(
-        ({ name, fs, samples }) =>
+      .map(({ name, fs, samples }) => {
+        // Missing samples (NaN) come from gaps in the file's time column, e.g. data lost over Bluetooth.
+        const missing = countMissingSamples(samples)
+        return (
           `${name} · ${fs} Hz · ${samples.length.toLocaleString('en-US')} samples ` +
-          `(${(samples.length / fs).toFixed(1)} s)`,
-      )
+          `(${(samples.length / fs).toFixed(1)} s)` +
+          (missing > 0 ? ` · ${missing.toLocaleString('en-US')} missing (gaps)` : '')
+        )
+      })
       .join(' + ')
     return {
       source: new ReplaySource({ name, tracks }),
@@ -178,9 +190,10 @@ export function startRecording(): void {
 
   const now = new Date()
   const name = savedSessionName(now)
-  recordingChannels = source.channels.map(({ id, fs }) => ({
+  recordingChannels = source.channels.map(({ id, fs, unit }) => ({
     id,
     fs,
+    unit,
     firstSampleIndex: buffers.get(id)?.buffer.endIndex ?? 0,
     sampleCount: 0,
   }))
@@ -286,6 +299,7 @@ async function startSession(prepare: () => Promise<PreparedSource>): Promise<voi
 
     const newSource = next.source
     buffers.clear()
+    sessionNumber++
     for (const channel of newSource.channels) {
       buffers.set(channel.id, {
         buffer: new RingBuffer(BUFFER_SECONDS * channel.fs),
@@ -310,6 +324,9 @@ async function startSession(prepare: () => Promise<PreparedSource>): Promise<voi
             ao?.addRPeak(beat.r.sampleIndex),
           )
     store.setSessionChannels(newSource.channels.map((channel) => channel.id))
+    const units = { ...store.channelUnits }
+    for (const channel of newSource.channels) units[channel.id] = channel.unit
+    store.setChannelUnits(units)
     store.setNotSimultaneous(next.notSimultaneous)
     unsubscribe = [
       newSource.onBlock((block) => {
@@ -347,12 +364,18 @@ async function loadTrack(input: ReplayInput): Promise<ReplayTrack & { name: stri
   try {
     const data =
       input.kind === 'entry' ? await fetchSample(fileName) : await input.file.arrayBuffer()
-    const { fs, samples } = await parseRecording(fileName, data, column)
-    return { name, channel: input.channel, fs, samples }
+    const { fs, unit, samples } = await parseRecording(fileName, data, column)
+    return { name, channel: input.channel, fs, unit, samples }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     throw new Error(`${name}: ${message}`)
   }
+}
+
+function countMissingSamples(samples: Float32Array): number {
+  let missing = 0
+  for (const value of samples) if (Number.isNaN(value)) missing++
+  return missing
 }
 
 async function fetchSample(file: string): Promise<ArrayBuffer> {

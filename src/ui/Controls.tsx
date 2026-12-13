@@ -1,17 +1,15 @@
+import { chooseWindow, pauseDisplay, resumeDisplay } from '../state/review.ts'
 import { startReplay, startSynthetic, stopSession } from '../state/session.ts'
-import { getReplayInputs, useAppStore, type WindowSeconds } from '../state/store.ts'
+import { getReplayInputs, useAppStore, WINDOW_CHOICES } from '../state/store.ts'
 import { PauseIcon, PlayIcon, StopIcon } from './icons.tsx'
-
-const WINDOW_CHOICES: WindowSeconds[] = [5, 10]
 
 // Playback buttons of the top bar: Start (or Stop while a source runs), Pause / Resume, and the visible window.
 // Each button has its full name in aria-label and title, because on a phone only the icon is shown.
+// While paused, the bar under the plots (ReviewBar) scrolls back in the last 30 s.
 export function Controls({ onStart }: { onStart: () => void }) {
   const state = useAppStore((s) => s.status.state)
   const paused = useAppStore((s) => s.paused)
   const windowSeconds = useAppStore((s) => s.windowSeconds)
-  const setPaused = useAppStore((s) => s.setPaused)
-  const setWindowSeconds = useAppStore((s) => s.setWindowSeconds)
   // Replay needs at least one channel that is not "None".
   const canStart = useAppStore((s) => s.sourceKind === 'synthetic' || getReplayInputs(s).length > 0)
 
@@ -19,7 +17,7 @@ export function Controls({ onStart }: { onStart: () => void }) {
 
   function handleStart() {
     const store = useAppStore.getState()
-    setPaused(false)
+    resumeDisplay()
     onStart()
     // Both start functions stop the previous session first, so Start also works after an error or an end.
     if (store.sourceKind === 'synthetic') {
@@ -30,7 +28,7 @@ export function Controls({ onStart }: { onStart: () => void }) {
   }
 
   function handleStop() {
-    setPaused(false)
+    resumeDisplay()
     stopSession()
   }
 
@@ -60,13 +58,14 @@ export function Controls({ onStart }: { onStart: () => void }) {
           <span className="btn-text">Start</span>
         </button>
       )}
-      {/* Pause freezes the display of every panel: the source keeps running. Resume jumps back to live. */}
+      {/* Pause freezes the display of every panel on a copy of the last 30 s: the source keeps running.
+          Resume jumps back to live. */}
       {state === 'running' && (
         <button
           type="button"
           // Highlighted while paused, so a frozen plot is never mistaken for a flat signal.
           className={`icon-button${paused ? ' active' : ''}`}
-          onClick={() => setPaused(!paused)}
+          onClick={() => (paused ? resumeDisplay() : pauseDisplay())}
           aria-label={paused ? 'Resume' : 'Pause'}
           title={paused ? 'Resume (back to live)' : 'Pause the display (acquisition goes on)'}
         >
@@ -80,7 +79,8 @@ export function Controls({ onStart }: { onStart: () => void }) {
             key={seconds}
             type="button"
             aria-pressed={windowSeconds === seconds}
-            onClick={() => setWindowSeconds(seconds)}
+            // While paused, a new window keeps the center of the view.
+            onClick={() => chooseWindow(seconds)}
           >
             {seconds} s
           </button>

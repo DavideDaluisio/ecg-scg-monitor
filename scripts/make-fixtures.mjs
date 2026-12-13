@@ -143,3 +143,54 @@ writeFileSync(
   scgDemoRows.join('\n') + '\n',
 )
 console.log(`Wrote ${demoN} ECG and ${demoN} SCG samples at ${FS} Hz to public/samples/ (demos)`)
+
+// Shimmer CSV with the layout of the open Zenodo VHD dataset (CP-xx files, see docs/data-formats.md): an Excel
+// "sep=," line, column names, units, then rows with a trailing comma. 256 Hz, time in ms from an arbitrary start.
+// ECG leads in mV, accelerometer in m/s² (SCG on Z, plus gravity), status, unused Vx-RL lead and gyro constant.
+// Rows 500 and 501 are left out: 2 samples lost, as over Bluetooth.
+const SHIMMER_FS = 256
+const SHIMMER_N = SHIMMER_FS * 4
+const SHIMMER_LOST = [500, 501]
+const shimmerNames = [
+  'Timestamp_Shimmer_CAL',
+  'Accel_LN_X_CAL',
+  'Accel_LN_Y_CAL',
+  'Accel_LN_Z_CAL',
+  'ECG_EMG_Status1_CAL',
+  'ECG_EMG_Status2_CAL',
+  'ECG_LA-RA_24BIT_CAL',
+  'ECG_LL-LA_24BIT_CAL',
+  'ECG_LL-RA_24BIT_CAL',
+  'ECG_Vx-RL_24BIT_CAL',
+  'Gyro_X_CAL',
+  'Gyro_Y_CAL',
+  'Gyro_Z_CAL',
+].map((name) => `Shimmer_D0CD_${name}`)
+const shimmerUnits = 'Ticks,m/(s^2),m/(s^2),m/(s^2),no_units,no_units,mV,mV,mV,mV,deg/s,deg/s,deg/s'
+const shimmerRows = ['"sep=,"', `${shimmerNames.join(',')},`, `${shimmerUnits},`]
+for (let i = 0; i < SHIMMER_N; i++) {
+  if (SHIMMER_LOST.includes(i)) continue
+  const t = i / SHIMMER_FS
+  const ecgMv = (ecgAt(t, 5) - 1.6) * 1000 // the PQRST shape in mV, R peak ≈ 1.2 mV
+  const cells = [
+    12056.732177734375 + i * (1000 / SHIMMER_FS), // ms
+    1.95,
+    1.91,
+    (9.81 + scgAt(t, 5)).toFixed(9), // m/s²: the SCG bursts (0.05 m/s² AO) on top of gravity
+    128,
+    128,
+    (0.2 + ecgMv).toFixed(9), // LA-RA
+    (-16 + 0.5 * ecgMv).toFixed(9), // LL-LA
+    (-15.8 + 1.5 * ecgMv).toFixed(9), // LL-RA
+    -605.0000721216288, // Vx-RL, not connected
+    0.52,
+    -0.11,
+    -0.03,
+  ]
+  shimmerRows.push(`${cells.join(',')},`)
+}
+writeFileSync(new URL('ecg_scg_synthetic_shimmer.csv', outDir), shimmerRows.join('\r\n') + '\r\n')
+console.log(
+  `Wrote ${SHIMMER_N - SHIMMER_LOST.length} rows at ${SHIMMER_FS} Hz (2 lost) to ` +
+    'tests/fixtures/ecg_scg_synthetic_shimmer.csv',
+)

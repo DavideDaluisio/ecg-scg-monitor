@@ -27,6 +27,10 @@ const MAX_HALVINGS = 5
 // most likely the T wave of that beat, not a new QRS.
 const T_WAVE_CHECK_S = 0.36
 const T_WAVE_FRACTION = 0.5
+// Lost samples (NaN) up to this long are bridged by holding the last valid value through the filters, instead of
+// restarting with a new 2-s learning phase. Files sent over Bluetooth (e.g. the Shimmer CSVs of the Zenodo dataset)
+// lose a few samples every 3–5 s: restarting each time would hide about half of the beats. Longer gaps restart.
+const MAX_BRIDGED_GAP_S = 0.1
 
 /** Called with the sample index where the integrated QRS energy peaked. */
 export type QrsCallback = (peakIndex: number) => void
@@ -43,6 +47,7 @@ export class QrsDetector {
   private readonly learningSamples: number
   private readonly searchBackSamples: number
   private readonly tWaveCheckSamples: number
+  private readonly maxBridgedSamples: number
 
   // Moving-window integration: the last squared slopes and their running sum.
   private readonly squaredSlopes: Float64Array
@@ -51,6 +56,9 @@ export class QrsDetector {
 
   private nextIndex = -1 // index of the next expected sample, -1 before the first block
   private needsReset = true
+  // The last valid sample, fed to the filters during a short run of lost samples (an array: see process()).
+  private readonly heldSample = new Float32Array(1)
+  private lostInARow = 0 // NaN samples since the last valid one
   private learningEndIndex = 0
   private previousFiltered = 0
 
@@ -74,12 +82,14 @@ export class QrsDetector {
     this.learningSamples = Math.round(LEARNING_S * fs)
     this.searchBackSamples = Math.round(SEARCH_BACK_S * fs)
     this.tWaveCheckSamples = Math.round(T_WAVE_CHECK_S * fs)
+    this.maxBridgedSamples = Math.round(MAX_BRIDGED_GAP_S * fs)
     this.squaredSlopes = new Float64Array(this.integrationSamples)
   }
 
   /**
    * Processes a block of raw samples (volts) that starts at `firstSampleIndex`, and calls `onQrs` for every QRS
-   * found. A gap in the indices or a NaN sample (lost data) restarts the detector, learning phase included.
+   * found. A gap in the indices, or more than MAX_BRIDGED_GAP_S of NaN samples (lost data), restarts the detector,
+   * learning phase included; a shorter run of NaN is bridged with the last valid value (inside the detector only).
    * Samples already processed (overlap) are skipped. No allocation: `onQrs` should be created once by the caller.
    */
   process(firstSampleIndex: number, samples: Float32Array, onQrs: QrsCallback): void {
@@ -90,10 +100,15 @@ export class QrsDetector {
       const index = firstSampleIndex + i
       const value = samples[i]
       if (Number.isNaN(value)) {
-        this.needsReset = true
+        this.lostInARow++
+        // Nothing to bridge before the first valid sample (needsReset), and a long gap restarts.
+        if (this.needsReset || this.lostInARow > this.maxBridgedSamples) this.needsReset = true
+        else this.processSample(index, this.heldSample, 0, onQrs)
         continue
       }
+      this.lostInARow = 0
       if (this.needsReset) this.reset(index, value)
+      this.heldSample[0] = value
       // The array and position, not the value: processSample is too large for V8 to inline, and passing a
       // float to a real call boxes it into a new heap number on every sample.
       this.processSample(index, samples, i, onQrs)

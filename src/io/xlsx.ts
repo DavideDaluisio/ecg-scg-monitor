@@ -46,7 +46,7 @@ export async function parseXlsx(data: ArrayBuffer): Promise<ParsedSignal> {
     samples[n++] = value
   }
 
-  return { fs: sampleRateFromTimes(count, firstTime, lastTime), samples }
+  return { fs: sampleRateFromTimes(count, firstTime, lastTime), unit: 'V', samples }
 }
 
 function isEmptyCell(cell: unknown): boolean {
